@@ -1,18 +1,18 @@
-# MobileSmartsSyntaxChecker
+﻿# MobileSmartsSyntaxChecker
 
 CLI-проверка синтаксиса Mobile SMARTS через родную `Cleverence.Parsing.dll`.
 
-MCP-сервер вызывает этот exe из `validate_mslx_syntax` и из pre-flight проверок перед записью `expression`, `template`, `code` и некоторых вложенных значений.
+MCP-сервер вызывает этот exe из `validate_mslx_syntax` и из предварительных проверок перед записью `expression`, `template`, `code` и некоторых вложенных значений.
 
 ## Требования
 
 - Windows.
-- .NET Framework compiler `csc.exe`:
+- Компилятор .NET Framework `csc.exe`:
   - `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`
   - или `C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe`
 - Установленный Mobile SMARTS с файлом `Cleverence.Parsing.dll`.
 
-По умолчанию checker ищет `Cleverence.Parsing.dll` здесь:
+По умолчанию проверщик ищет `Cleverence.Parsing.dll` здесь:
 
 ```text
 E:\MobileSmarts\Desktop
@@ -37,9 +37,9 @@ MobileSmartsSyntaxChecker\bin\MobileSmartsSyntaxChecker.exe
 
 ## Режимы
 
-- `expression` - `CompiledExpression.Compile(...)`
-- `template` - `Parsers.TemplatesParser.Parse(...)`
-- `code` - `CompiledCode.Compile(...)`
+- `expression` - проверка через `CompiledExpression.Compile(...)`
+- `template` - проверка через `Parsers.TemplatesParser.Parse(...)`
+- `code` - проверка через `CompiledCode.Compile(...)`
 - `auto` - сначала `expression`, затем `template`
 
 ## Примеры
@@ -74,5 +74,5 @@ JSON через stdin с русскими идентификаторами лу�
 ## Коды выхода
 
 - `0` - синтаксис корректен
-- `2` - ошибка синтаксиса/компиляции
-- `1` - фатальная ошибка checker-а
+- `2` - ошибка синтаксиса или компиляции
+- `1` - фатальная ошибка проверщика

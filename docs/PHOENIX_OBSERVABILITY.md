@@ -1,8 +1,8 @@
-# Phoenix / OpenTelemetry Observability
+﻿# Наблюдаемость Phoenix / OpenTelemetry
 
-MSLX Tools can trace MCP tool calls to Phoenix through OpenTelemetry. Tracing is optional and disabled by default for safer end-user deployment.
+MSLX Tools может отправлять трассировки вызовов MCP-инструментов в Phoenix через OpenTelemetry. Трассировка необязательна и по умолчанию выключена, чтобы развертывание у конечного пользователя было безопаснее.
 
-## Environment
+## Переменные окружения
 
 ```env
 MSLX_PHOENIX_TRACING_ENABLED=false
@@ -13,28 +13,28 @@ PHOENIX_PROJECT_NAME=mslx-mcp-server
 OTEL_SERVICE_NAME=mslx-mcp-server
 ```
 
-Keep `MSLX_PHOENIX_CAPTURE_TOOL_PAYLOADS=false` unless you are debugging locally and understand that tool arguments/results can contain business data, file paths, endpoint URLs, BSL code, or credentials-like values. The server redacts common secret keys, but disabling payload capture is the safer default.
+Оставляйте `MSLX_PHOENIX_CAPTURE_TOOL_PAYLOADS=false`, если только вы не отлаживаете сервер локально и не понимаете, что аргументы и результаты инструментов могут содержать бизнес-данные, пути к файлам, URL endpoint-ов, BSL-код или значения, похожие на учетные данные. Сервер маскирует распространенные секретные ключи, но выключенный сбор payload-ов остается более безопасным вариантом по умолчанию.
 
-## Expected Local Phoenix Setup
+## Ожидаемая локальная настройка Phoenix
 
 - UI: `http://127.0.0.1:6006`
 - OTLP gRPC: `http://127.0.0.1:4317`
-- Project: `mslx-mcp-server`
+- Проект: `mslx-mcp-server`
 
-## Smoke Test
+## Быстрая проверка
 
-1. Start Phoenix and the MSLX MCP server.
-2. Set `MSLX_PHOENIX_TRACING_ENABLED=true` in `.env`.
-3. Keep payload capture disabled for the first test.
-4. Restart the MCP client/Codex session.
-5. Call a harmless tool, for example `validate_mslx_syntax` with `source="1+1"`.
-6. Confirm Phoenix shows new traces for project `mslx-mcp-server`.
+1. Запустите Phoenix и MCP-сервер MSLX.
+2. Установите `MSLX_PHOENIX_TRACING_ENABLED=true` в `.env`.
+3. Для первой проверки оставьте сбор payload-ов выключенным.
+4. Перезапустите MCP-клиент или сессию Codex.
+5. Вызовите безопасный инструмент, например `validate_mslx_syntax` с `source="1+1"`.
+6. Убедитесь, что в Phoenix появились новые трассировки проекта `mslx-mcp-server`.
 
-If traces do not appear, the most common cause is that the MCP server process was not restarted after changing `.env`.
+Если трассировки не появились, самая частая причина — процесс MCP-сервера не был перезапущен после изменения `.env`.
 
-## What To Inspect
+## Что смотреть
 
-- Slow tools and repeated failures.
-- Edit tools called before SDD approval.
-- Missing reachability or `find_usages` before global-operation edits.
-- Large payload traces that should remain disabled or redacted.
+- Медленные инструменты и повторяющиеся ошибки.
+- Вызовы инструментов редактирования до утверждения SDD.
+- Отсутствующие проверки достижимости или `find_usages` перед изменением глобальных операций.
+- Большие payload-трассировки, которые должны оставаться выключенными или замаскированными.

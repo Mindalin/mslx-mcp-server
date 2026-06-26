@@ -1,5 +1,5 @@
-# Copy this block into C:\Users\<user>\.codex\config.toml and adjust paths.
-# Restart Codex after editing config.toml.
+﻿# Скопируйте этот блок в C:\Users\<user>\.codex\config.toml и поправьте пути.
+# После изменения config.toml перезапустите Codex.
 
 [mcp_servers."MSLX-Tools"]
 command = "E:\\mcp-ms\\mslx-mcp-server\\.venv\\Scripts\\python.exe"
@@ -7,7 +7,7 @@ args = ["E:\\mcp-ms\\mslx-mcp-server\\server.py", "--transport", "stdio"]
 env = { PYTHONIOENCODING = "utf-8" }
 enabled = true
 
-# Optional: keep write tools approval-gated in Codex.
+# Опционально: оставьте инструменты записи под ручным подтверждением в Codex.
 [mcp_servers."MSLX-Tools".tools.copy_operation_file]
 approval_mode = "approve"
 

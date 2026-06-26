@@ -25,8 +25,8 @@ if /I "%MODE%"=="minimal" (
         set DOCUMENT_ROOT=%MODE%
         set MODE=with-db
     ) else (
-        echo ERROR: unknown setup mode: %MODE%
-        echo Usage:
+        echo ОШИБКА: неизвестный режим установки: %MODE%
+        echo Использование:
         echo   setup.bat minimal
         echo   setup.bat
         echo   setup.bat with-db "C:\Path\To\Document"
@@ -36,145 +36,145 @@ if /I "%MODE%"=="minimal" (
 
 if "%PREPARE_DB%"=="1" (
     if "%DOCUMENT_ROOT%"=="" (
-        echo Enter Mobile SMARTS database Document folder path.
-        echo Example: C:\Cleverence\Databases\MyBase\Document
-        set /p "DOCUMENT_ROOT=Document folder: "
+        echo Укажите путь к папке Document базы Mobile SMARTS.
+        echo Пример: C:\Cleverence\Databases\MyBase\Document
+        set /p "DOCUMENT_ROOT=Папка Document: "
     )
     if "%DOCUMENT_ROOT%"=="" (
-        echo ERROR: Document folder is required for %MODE% mode.
+        echo ОШИБКА: для режима %MODE% требуется путь к папке Document.
         exit /b 1
     )
     if not exist "%DOCUMENT_ROOT%" (
-        echo ERROR: Document folder not found: %DOCUMENT_ROOT%
+        echo ОШИБКА: папка Document не найдена: %DOCUMENT_ROOT%
         exit /b 1
     )
 )
 
 echo ========================================================
-echo MSLX Tools: setup
+echo MSLX Tools: установка
 echo ========================================================
 if "%WITH_QDRANT%"=="0" (
-    echo Mode: minimal MCP server without Qdrant/RAG
+    echo Режим: minimal, MCP-сервер без Qdrant/RAG
 ) else if "%PREPARE_DB%"=="1" (
-    echo Mode: full install with Qdrant/RAG and database artifacts
-    echo Document root: %DOCUMENT_ROOT%
+    echo Режим: полная установка с Qdrant/RAG и артефактами базы
+    echo Папка Document: %DOCUMENT_ROOT%
 ) else (
-    echo Mode: full install with Qdrant/RAG
+    echo Режим: полная установка с Qdrant/RAG
 )
 echo.
 
-echo [1/7] Checking Python...
+echo [1/7] Проверка Python...
 python --version >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Python was not found in PATH. Install Python 3.10+ and retry.
+    echo ОШИБКА: Python не найден в PATH. Установите Python 3.10+ и повторите запуск.
     exit /b 1
 )
 python --version
 
 if "%WITH_QDRANT%"=="1" (
     echo.
-    echo [2/7] Starting Qdrant...
+    echo [2/7] Запуск Qdrant...
     docker compose up -d
     if errorlevel 1 (
-        echo docker compose failed, trying legacy docker-compose...
+        echo docker compose завершился с ошибкой, пробую legacy-команду docker-compose...
         docker-compose up -d
         if errorlevel 1 (
-            echo ERROR: Qdrant startup failed. Check Docker Desktop or run setup.bat minimal.
+            echo ОШИБКА: Qdrant не запущен. Проверьте Docker Desktop или используйте setup.bat minimal.
             exit /b 1
         )
     )
 ) else (
     echo.
-    echo [2/7] Skipping Qdrant. RAG search will require Qdrant later.
+    echo [2/7] Qdrant пропущен. Для RAG-поиска Qdrant понадобится позже.
 )
 
 echo.
-echo [3/7] Creating Python virtual environment...
+echo [3/7] Создание виртуального окружения Python...
 if not exist ".venv" (
     python -m venv .venv
     if errorlevel 1 (
-        echo ERROR: failed to create .venv.
+        echo ОШИБКА: не удалось создать .venv.
         exit /b 1
     )
 ) else (
-    echo .venv already exists, skipping.
+    echo .venv уже существует, шаг пропущен.
 )
 
 echo.
-echo [4/7] Installing Python dependencies...
+echo [4/7] Установка Python-зависимостей...
 call .venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 if errorlevel 1 (
-    echo ERROR: pip install failed.
+    echo ОШИБКА: pip install завершился с ошибкой.
     exit /b 1
 )
 
 echo.
-echo [5/7] Creating .env from template...
+echo [5/7] Создание .env из шаблона...
 if not exist ".env" (
     copy .env.example .env >nul
-    echo Created .env. Fill local paths and optional API keys.
+    echo Файл .env создан. Заполните локальные пути и необязательные API-ключи.
 ) else (
-    echo .env already exists, skipping.
+    echo .env уже существует, шаг пропущен.
 )
 
 if "%PREPARE_DB%"=="1" (
     powershell -NoProfile -ExecutionPolicy Bypass -Command "$path = '%DOCUMENT_ROOT%'; $envFile = '.env'; $lines = if (Test-Path -LiteralPath $envFile) { Get-Content -LiteralPath $envFile -Encoding UTF8 } else { @() }; $found = $false; $out = foreach ($line in $lines) { if ($line -match '^MSLX_DOCUMENT_ROOT=') { $found = $true; 'MSLX_DOCUMENT_ROOT=' + $path } else { $line } }; if (-not $found) { $out += 'MSLX_DOCUMENT_ROOT=' + $path }; Set-Content -LiteralPath $envFile -Value $out -Encoding UTF8"
     if errorlevel 1 (
-        echo WARNING: failed to update MSLX_DOCUMENT_ROOT in .env.
+        echo ПРЕДУПРЕЖДЕНИЕ: не удалось обновить MSLX_DOCUMENT_ROOT в .env.
     ) else (
-        echo Updated MSLX_DOCUMENT_ROOT in .env.
+        echo MSLX_DOCUMENT_ROOT обновлен в .env.
     )
 )
 
 echo.
-echo [6/7] Building Mobile SMARTS syntax checker...
+echo [6/7] Сборка проверщика синтаксиса Mobile SMARTS...
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\MobileSmartsSyntaxChecker\build.ps1"
 if errorlevel 1 (
-    echo WARNING: syntax checker build failed.
-    echo Check .\MobileSmartsSyntaxChecker\README.md and build it manually.
+    echo ПРЕДУПРЕЖДЕНИЕ: сборка проверщика синтаксиса завершилась с ошибкой.
+    echo Проверьте .\MobileSmartsSyntaxChecker\README.md и соберите его вручную.
 ) else (
-    echo Syntax checker built successfully.
+    echo Проверщик синтаксиса успешно собран.
 )
 
 if "%PREPARE_DB%"=="1" (
     echo.
-    echo [7/7] Preparing database artifacts...
+    echo [7/7] Подготовка артефактов базы...
     call prepare_rag.bat "%DOCUMENT_ROOT%"
     if errorlevel 1 (
-        echo ERROR: database artifact generation failed.
+        echo ОШИБКА: генерация артефактов базы завершилась с ошибкой.
         exit /b 1
     )
 ) else (
     echo.
-    echo [7/7] Skipping database artifacts. Run setup.bat with-db "C:\Path\To\Document" when a database path is available.
+    echo [7/7] Артефакты базы пропущены. Когда путь к базе будет известен, выполните setup.bat with-db "C:\Path\To\Document".
 )
 
 echo.
-echo Running post-install check...
+echo Запуск проверки после установки...
 call check.bat
 if errorlevel 1 (
-    echo WARNING: check.bat reported blocking errors. Review messages above.
+    echo ПРЕДУПРЕЖДЕНИЕ: check.bat нашел блокирующие ошибки. Проверьте сообщения выше.
 ) else (
-    echo OK: post-install check passed.
+    echo OK: проверка после установки пройдена.
 )
 
 echo ========================================================
-echo Setup completed.
+echo Установка завершена.
 echo ========================================================
-echo Next steps:
-echo 1. Open .env and check MOBILESMARTS_DIR points to Cleverence.Parsing.dll.
-echo 2. For Codex, copy examples\codex-config.toml into %%USERPROFILE%%\.codex\config.toml and adjust paths.
-echo 3. Restart Codex and ask it to call validate_mslx_syntax with source 1+1.
+echo Следующие шаги:
+echo 1. Откройте .env и проверьте, что MOBILESMARTS_DIR указывает на папку с Cleverence.Parsing.dll.
+echo 2. Для Codex скопируйте examples\codex-config.toml в %%USERPROFILE%%\.codex\config.toml и поправьте пути.
+echo 3. Перезапустите Codex и попросите его вызвать validate_mslx_syntax с source 1+1.
 if "%PREPARE_DB%"=="1" (
-    echo 4. Open Vector_dev\web_rag.py and index %DOCUMENT_ROOT%\Cleaned_Markdown for semantic_search_syntax.
+    echo 4. Откройте Vector_dev\web_rag.py и проиндексируйте %DOCUMENT_ROOT%\Cleaned_Markdown для semantic_search_syntax.
 ) else (
-    echo 4. To generate database artifacts later, run setup.bat with-db "C:\Path\To\Document".
+    echo 4. Чтобы позже создать артефакты базы, выполните setup.bat with-db "C:\Path\To\Document".
 )
 echo.
-echo Minimal install command:        setup.bat minimal
-echo Full install command:           setup.bat
-echo Full install with database:     setup.bat with-db "C:\Path\To\Document"
+echo Быстрая minimal-установка:       setup.bat minimal
+echo Полная установка:                setup.bat
+echo Полная установка с базой:        setup.bat with-db "C:\Path\To\Document"
 echo ========================================================
 pause

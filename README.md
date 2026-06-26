@@ -13,17 +13,17 @@ MCP-сервер и RAG-пайплайн для анализа, трассиро
 mslx-mcp-server/
   server.py                         # MCP-сервер MSLX Tools
   cleverence_1c_tools.py            # инструменты 1C/Cleverence EPF, CFE и настроек БП
-  MobileSmartsSyntaxChecker/        # CLI-checker синтаксиса через Cleverence.Parsing.dll
+  MobileSmartsSyntaxChecker/        # CLI-проверщик синтаксиса через Cleverence.Parsing.dll
     Program.cs
     build.ps1
   setup.bat                         # быстрый старт Windows
-  check.bat                         # post-install проверка окружения
+  check.bat                         # проверка окружения после установки
   prepare_rag.bat                   # подготовка Cleaned_Markdown и _Syntax_Dictionary.md для базы
   AGENTS.md                         # правила для Codex/агентов
   docker-compose.yml                # Qdrant
   requirements.txt                  # Python-зависимости
   docs/
-    AGENT_WORKFLOW.md               # SDD gate и safe edit workflow для Codex
+    AGENT_WORKFLOW.md               # контрольная точка SDD и безопасное редактирование для Codex
     PHOENIX_OBSERVABILITY.md        # настройка Phoenix/OpenTelemetry
     GENERATED_ARTIFACTS.md          # что генерируется для конкретной базы и куда класть
     prompts/SystemPrompt.md         # полный системный промпт для агентов
@@ -31,14 +31,14 @@ mslx-mcp-server/
     legacy/TechDocumentation.md     # устаревшее описание прежней схемы RAG
   examples/
     codex-config.toml               # пример MCP-конфига Codex
-    mcp-client.json                 # пример MCP-конфига для JSON-based клиентов
+    mcp-client.json                 # пример MCP-конфига для клиентов с форматом JSON
   tools/
     generate_ms_dictionary.py       # генератор словаря синтаксиса Mobile SMARTS
   tests/
-    test_search.py                  # smoke-проверка поиска Qdrant
-    test_hybrid.py                  # smoke-проверка гибридного поиска
+    test_search.py                  # быстрая проверка поиска Qdrant
+    test_hybrid.py                  # быстрая проверка гибридного поиска
   Vector_dev/
-    web_rag.py                      # Streamlit UI для индексации и чата
+    web_rag.py                      # Streamlit-интерфейс для индексации и чата
     mslx_cleaning_for_RAG.py        # конвертация .mslx в Markdown для RAG
     Qdrant_vector_ms_build.py       # отдельный скрипт загрузки в Qdrant
     Official_Docs/                  # markdown-документация Cleverence
@@ -63,24 +63,24 @@ C:\Cleverence\Databases\MyBase\Document
 - Docker Desktop для Qdrant.
 - Git.
 - Доступ к OpenRouter API, если используется облачная векторизация/LLM.
-- Опционально: локальная Ollama для fallback-режима RAG.
+- Опционально: локальная Ollama для резервного режима RAG.
 - Локальный `MobileSmartsSyntaxChecker.exe` на базе `Cleverence.Parsing.dll`.
-- Опционально: Phoenix/OpenTelemetry collector, если включается трассировка MCP-инструментов.
+- Опционально: сборщик Phoenix/OpenTelemetry, если включается трассировка MCP-инструментов.
 
-Исходники checker-а лежат в `MobileSmartsSyntaxChecker/`. `setup.bat` собирает его автоматически в:
+Исходники проверщика лежат в `MobileSmartsSyntaxChecker/`. `setup.bat` собирает его автоматически в:
 
 ```text
 MobileSmartsSyntaxChecker\bin\MobileSmartsSyntaxChecker.exe
 ```
 
-Путь к syntax checker задается переменной:
+Путь к проверщику синтаксиса задается переменной:
 
 ```env
 MOBILESMARTS_SYNTAX_CHECKER=E:\mcp-ms\mslx-mcp-server\MobileSmartsSyntaxChecker\bin\MobileSmartsSyntaxChecker.exe
 MOBILESMARTS_DIR=E:\MobileSmarts\Desktop
 ```
 
-Если checker не найден, инструмент `validate_mslx_syntax` вернет понятную ошибку и заблокирует pre-flight проверки выражений.
+Если проверщик не найден, инструмент `validate_mslx_syntax` вернет понятную ошибку и заблокирует предварительные проверки выражений.
 
 ## Быстрый старт для Codex
 
@@ -99,7 +99,7 @@ cd E:\mcp-ms\mslx-mcp-server
 .\setup.bat with-db "C:\Cleverence\Databases\MyBase\Document"
 ```
 
-`minimal` ставит Python-зависимости, создает `.env`, собирает syntax checker и проверяет импорт MCP-сервера. Qdrant не запускается, поэтому базовые MSLX-инструменты доступны быстрее; RAG-поиск можно включить позже командой `setup.bat` или `docker compose up -d`. Режим `with-db` требует путь к папке `Document`, запускает полную установку и затем вызывает `prepare_rag.bat`.
+`minimal` ставит Python-зависимости, создает `.env`, собирает проверщик синтаксиса и проверяет импорт MCP-сервера. Qdrant не запускается, поэтому базовые MSLX-инструменты доступны быстрее; RAG-поиск можно включить позже командой `setup.bat` или `docker compose up -d`. Режим `with-db` требует путь к папке `Document`, запускает полную установку и затем вызывает `prepare_rag.bat`.
 
 Важно: `setup.bat minimal` и обычный `setup.bat` не генерируют артефакты для конкретной базы Mobile SMARTS. Когда известен путь к базе, выполните один из вариантов:
 
@@ -114,9 +114,9 @@ cd E:\mcp-ms\mslx-mcp-server
 1. Проверьте `.env`, особенно `MOBILESMARTS_DIR`.
 2. Скопируйте блок из `examples/codex-config.toml` в `%USERPROFILE%\.codex\config.toml` и поправьте путь, если репозиторий лежит не в `E:\mcp-ms\mslx-mcp-server`.
 3. Перезапустите Codex.
-4. Попросите Codex вызвать read-only tool `validate_mslx_syntax` с `source="1+1"`.
+4. Попросите Codex вызвать инструмент только для чтения `validate_mslx_syntax` с `source="1+1"`.
 
-Проектный `AGENTS.md` автоматически задает Codex правила безопасной работы с MSLX: SDD gate, трассировка реального сценария, MCP-only editing и review gate перед commit/rollback.
+Проектный `AGENTS.md` автоматически задает Codex правила безопасной работы с MSLX: контрольная точка SDD, трассировка реального сценария, редактирование только через MCP и ревью перед commit/rollback.
 
 ## Быстрое развертывание
 
@@ -173,7 +173,7 @@ ONEC_MCP_USERNAME=
 ONEC_MCP_PASSWORD=
 ```
 
-Не коммитьте `.env`. Трассировка Phoenix по умолчанию выключена, а payload capture выключен отдельно, чтобы случайно не отправлять бизнес-данные и параметры подключений в observability backend.
+Не коммитьте `.env`. Трассировка Phoenix по умолчанию выключена, а сбор payload-ов выключен отдельно, чтобы случайно не отправлять бизнес-данные и параметры подключений в backend наблюдаемости.
 
 ## Ручное развертывание
 
@@ -205,13 +205,13 @@ copy .env.example .env
 curl http://localhost:6333/collections
 ```
 
-## Codex и agent workflow
+## Codex и процесс работы агента
 
 - `AGENTS.md` содержит правила, которые Codex подхватывает при работе в этом репозитории.
-- `docs/AGENT_WORKFLOW.md` описывает переносимый SDD/safe-edit workflow для конечных пользователей.
-- `examples/codex-config.toml` содержит готовый MCP config для Codex.
+- `docs/AGENT_WORKFLOW.md` описывает переносимый процесс SDD и безопасного редактирования для конечных пользователей.
+- `examples/codex-config.toml` содержит готовый MCP-конфиг для Codex.
 - `examples/mcp-client.json` содержит JSON-вариант для клиентов, которые используют формат `mcpServers`.
-- `docs/PHOENIX_OBSERVABILITY.md` описывает безопасное включение Phoenix/OpenTelemetry tracing.
+- `docs/PHOENIX_OBSERVABILITY.md` описывает безопасное включение трассировки Phoenix/OpenTelemetry.
 
 Не переносите локальные Codex `rules/default.rules` с рабочей машины в проект без очистки: они часто содержат абсолютные пути к базам, временным папкам и чувствительные параметры.
 
@@ -294,13 +294,13 @@ http://127.0.0.1:8000/sse
 
 | Инструмент | Назначение |
 |---|---|
-| `validate_mslx_syntax(source, mode="expression", normalize_braces=true)` | Проверяет синтаксис через Cleverence parser. Русские идентификаторы передаются в checker безопасно через JSON escape. |
+| `validate_mslx_syntax(source, mode="expression", normalize_braces=true)` | Проверяет синтаксис через парсер Cleverence. Русские идентификаторы безопасно передаются в проверщик через JSON-escape. |
 | `copy_operation_file(source_file_path, target_file_path, new_operation_name="", overwrite=false)` | Копирует `.mslx` операцию и меняет корневой `name`. |
 | `update_operation_root_attributes(file_path, attributes_json)` | Меняет атрибуты корневого узла операции или типа документа. |
 | `add_document_type_column(file_path, column_name, attributes_json="{}")` | Добавляет колонку в `DocumentType/Columns`. |
 | `update_comparing_field_names_for_current_items(file_path, action_name, field_names_json, mode="merge", item_tag="")` | Обновляет вложенный список `ComparingFieldNamesForCurrentItems` у `AcceptInDocumentAction`. |
 | `update_operation_action_io(file_path, action_name, in_keys_json="[]", out_keys_json="[]", out_values_json="[]", mode="merge")` | Создает или обновляет `InKeys`, `OutKeys`, `OutValues` внутри `OperationAction`. |
-| `update_action_code(file_path, action_name, new_code)` | Меняет атрибут `expression` узла с pre-flight проверкой. |
+| `update_action_code(file_path, action_name, new_code)` | Меняет атрибут `expression` узла с предварительной проверкой. |
 | `update_in_values(file_path, action_name, updates_json)` | Обновляет/добавляет `InValues`. |
 | `add_action_node(file_path, action_type, action_name, next_direction, additional_attributes_json="{}")` | Добавляет действие в конец `Actions`. |
 | `delete_action_node(file_path, action_name)` | Удаляет действие из `Actions`. |
@@ -343,7 +343,7 @@ http://127.0.0.1:8000/sse
 }
 ```
 
-## Обязательный workflow редактирования `.mslx`
+## Обязательный процесс редактирования `.mslx`
 
 1. Найти точку входа документа через `trace_document_entrypoint`.
 2. Построить reachability-граф через `trace_operation_calls`, `find_reachable_actions` или `explain_call_path_to_action`.
@@ -415,7 +415,7 @@ docker-compose up -d
 mobilesmarts_knowledge
 ```
 
-### 4. Запустить Streamlit UI
+### 4. Запустить Streamlit-интерфейс
 
 ```powershell
 .\.venv\Scripts\python.exe Vector_dev\web_rag.py
@@ -427,7 +427,7 @@ mobilesmarts_knowledge
 python -m streamlit run Vector_dev\web_rag.py
 ```
 
-В UI:
+В интерфейсе:
 
 1. Укажите `OPENROUTER_API_KEY`.
 2. Укажите папку с кодом в Markdown, например `C:\Base\Document\Cleaned_Markdown`.
@@ -456,9 +456,9 @@ python -m streamlit run Vector_dev\web_rag.py
 
 ## Частые проблемы
 
-### `Mobile SMARTS syntax checker not found`
+### Проверщик синтаксиса Mobile SMARTS не найден
 
-Соберите локальный checker:
+Соберите локальный проверщик:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\MobileSmartsSyntaxChecker\build.ps1
@@ -466,7 +466,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\MobileSmartsSyntaxChecker\
 
 Проверьте `MOBILESMARTS_SYNTAX_CHECKER` в `.env`.
 
-Если checker собран, но не находит `Cleverence.Parsing.dll`, проверьте `MOBILESMARTS_DIR`. Это должна быть папка Mobile SMARTS, где лежит `Cleverence.Parsing.dll`, например:
+Если проверщик собран, но не находит `Cleverence.Parsing.dll`, проверьте `MOBILESMARTS_DIR`. Это должна быть папка Mobile SMARTS, где лежит `Cleverence.Parsing.dll`, например:
 
 ```text
 E:\MobileSmarts\Desktop
@@ -497,13 +497,13 @@ curl http://localhost:6333/collections
 - Qdrant запущен;
 - `Document/Cleaned_Markdown` создан через `prepare_rag.bat` или `Vector_dev/mslx_cleaning_for_RAG.py`;
 - коллекция `mobilesmarts_knowledge` создана через `Vector_dev/web_rag.py`;
-- в UI нажата кнопка `Индексировать базу`;
+- в интерфейсе нажата кнопка `Индексировать базу`;
 - пути к `Cleaned_Markdown` и `Official_Docs` существуют;
 - `OPENROUTER_API_KEY` корректен.
 
 ### Русские поля падают в `validate_mslx_syntax`
 
-В актуальной версии `server.py` payload в checker отправляется как ASCII JSON с `\uXXXX`, поэтому выражения вида `item.номер` и `SelectedLine.номер` проходят синтаксическую проверку. Если ошибка повторяется, проверьте, что MCP-клиент запущен именно из обновленного репозитория.
+В актуальной версии `server.py` payload в проверщик отправляется как ASCII JSON с `\uXXXX`, поэтому выражения вида `item.номер` и `SelectedLine.номер` проходят синтаксическую проверку. Если ошибка повторяется, проверьте, что MCP-клиент запущен именно из обновленного репозитория.
 
 ## Правила безопасности для доработок
 
@@ -525,47 +525,47 @@ git status --short
 git diff -- server.py cleverence_1c_tools.py .env.example .gitignore docker-compose.yml setup.bat check.bat prepare_rag.bat AGENTS.md README.md docs examples tools tests Vector_dev
 ```
 
-## Cleverence and 1C artifacts
+## Артефакты Cleverence и 1C
 
-The MCP server also exposes bounded AI context and editing tools for Cleverence settings,
-exported settings ZIP files, and extracted EPF/CFE XML and BSL sources.
+MCP-сервер также предоставляет ограниченный контекст для AI и инструменты редактирования настроек Cleverence,
+экспортированных ZIP-файлов настроек и распакованных XML/BSL-исходников EPF/CFE.
 
-Set the 1C Designer executable explicitly when auto-detection is not suitable:
+Укажите исполняемый файл 1C Designer явно, если автоопределение не подходит:
 
 ```env
 ONEC_V8_PATH=E:\8.5.1.1343\bin\1cv8.exe
 ```
 
-Pass infobase credentials only in a concrete tool call or as runtime environment
-variables. Do not commit passwords to the repository `.env`. 1C Designer accepts infobase passwords through command-line switches, so run Designer-based build/load tools only on trusted local hosts where process command lines are not exposed to other users.
+Передавайте учетные данные информационной базы только в конкретный вызов инструмента или через переменные окружения времени запуска.
+Не коммитьте пароли в репозиторный `.env`. 1C Designer принимает пароль базы через параметры командной строки, поэтому инструменты сборки/загрузки через Designer запускайте только на доверенных локальных машинах, где командные строки процессов не видны другим пользователям.
 
 ```env
-ONEC_MCP_USERNAME=<1C user>
-ONEC_MCP_PASSWORD=<1C password>
+ONEC_MCP_USERNAME=<пользователь 1C>
+ONEC_MCP_PASSWORD=<пароль 1C>
 ```
 
-| Tool | Purpose |
+| Инструмент | Назначение |
 |---|---|
-| `cleverence_describe_database(database_path, max_entries=200)` | Lists useful Cleverence database context sources. |
-| `cleverence_read_text(file_path, zip_entry="", offset=0, max_chars=12000)` | Reads a bounded XML, BSL, MSLX, TXT, JSON or ZIP fragment. |
-| `cleverence_search_context(folder_path, query, limit=20, context_chars=500, max_files=1000)` | Searches Cleverence settings or extracted sources. |
-| `cleverence_replace_text(file_path, old_text, new_text, expected_replacements=1, confirm=false)` | Replaces exact text in an extracted source and creates `.bak`. |
-| `one_c_dump_external_processor(input_file, output_dir, infobase_path, ...)` | Dumps EPF or ERF to XML and BSL sources. |
-| `one_c_build_external_processor(source_file, output_file, infobase_path, ..., confirm=false)` | Builds EPF or ERF from XML and BSL sources. |
-| `one_c_load_extension_file(input_file, extension_name, infobase_path, ..., confirm=false)` | Loads CFE into an approved test infobase extension. |
-| `one_c_dump_extension_sources(extension_name, output_dir, infobase_path, ...)` | Dumps an installed extension to XML and BSL sources. |
-| `one_c_build_extension_file(source_dir, output_file, extension_name, infobase_path, ..., confirm=false)` | Loads extension sources and exports CFE. |
-| `one_c_mcp_describe(endpoint_url, username="", password="")` | Describes a live APA MCP endpoint published by 1C and lists its dynamic tools. |
-| `cleverence_1c_list_storage_keys(endpoint_url, username="", password="", name_filter="Cleverence_")` | Lists Cleverence cache keys stored inside the 1C infobase. |
-| `cleverence_1c_read_storage_setting(endpoint_url, setting_key, username="", password="", max_chars=50000)` | Reads one bounded non-secret `Cleverence_` cache value from 1C. |
-| `cleverence_1c_business_process_context(endpoint_url, username="", password="", database_id="", include_values=false)` | Returns live 1C cache context for business processes, node filters, custom code and global parameters. |
-| `cleverence_1c_upsert_custom_business_process(endpoint_url, main_processor_path, business_process_json, ..., confirm=false)` | Creates or replaces a custom business process through the main Cleverence EPF REST API workflow. |
-| `cleverence_1c_patch_business_process(endpoint_url, main_processor_path, business_process_id, updates_json, ..., confirm=false)` | Updates selected custom, standard or node-specific business-process settings through the main Cleverence EPF REST API workflow. |
-| `cleverence_1c_patch_business_process_table_part_query(endpoint_url, main_processor_path, business_process_id, query_text, mobile_smarts_table_part="СтрокиПлан", ..., confirm=false)` | Updates `НастройкаВыгрузкиТЧ -> <ТабличнаяЧастьДокументаMS> -> ТекстЗапросаВыгрузкиНаТСД` without replacing the whole nested array. |
+| `cleverence_describe_database(database_path, max_entries=200)` | Показывает полезные источники контекста базы Cleverence. |
+| `cleverence_read_text(file_path, zip_entry="", offset=0, max_chars=12000)` | Читает ограниченный фрагмент XML, BSL, MSLX, TXT, JSON или ZIP. |
+| `cleverence_search_context(folder_path, query, limit=20, context_chars=500, max_files=1000)` | Ищет по настройкам Cleverence или распакованным исходникам. |
+| `cleverence_replace_text(file_path, old_text, new_text, expected_replacements=1, confirm=false)` | Заменяет точный текст в распакованном исходнике и создает `.bak`. |
+| `one_c_dump_external_processor(input_file, output_dir, infobase_path, ...)` | Выгружает EPF или ERF в XML/BSL-исходники. |
+| `one_c_build_external_processor(source_file, output_file, infobase_path, ..., confirm=false)` | Собирает EPF или ERF из XML/BSL-исходников. |
+| `one_c_load_extension_file(input_file, extension_name, infobase_path, ..., confirm=false)` | Загружает CFE в утвержденное тестовое расширение информационной базы. |
+| `one_c_dump_extension_sources(extension_name, output_dir, infobase_path, ...)` | Выгружает установленное расширение в XML/BSL-исходники. |
+| `one_c_build_extension_file(source_dir, output_file, extension_name, infobase_path, ..., confirm=false)` | Загружает исходники расширения и экспортирует CFE. |
+| `one_c_mcp_describe(endpoint_url, username="", password="")` | Описывает live APA MCP endpoint, опубликованный 1C, и показывает его динамические инструменты. |
+| `cleverence_1c_list_storage_keys(endpoint_url, username="", password="", name_filter="Cleverence_")` | Показывает ключи кэша Cleverence, сохраненные внутри информационной базы 1C. |
+| `cleverence_1c_read_storage_setting(endpoint_url, setting_key, username="", password="", max_chars=50000)` | Читает одно ограниченное несекретное значение кэша `Cleverence_` из 1C. |
+| `cleverence_1c_business_process_context(endpoint_url, username="", password="", database_id="", include_values=false)` | Возвращает live-контекст кэша 1C для бизнес-процессов, фильтров узлов, пользовательского кода и глобальных параметров. |
+| `cleverence_1c_upsert_custom_business_process(endpoint_url, main_processor_path, business_process_json, ..., confirm=false)` | Создает или заменяет пользовательский бизнес-процесс через основной процесс REST API EPF Cleverence. |
+| `cleverence_1c_patch_business_process(endpoint_url, main_processor_path, business_process_id, updates_json, ..., confirm=false)` | Обновляет выбранные пользовательские, типовые или узловые настройки бизнес-процесса через основной процесс REST API EPF Cleverence. |
+| `cleverence_1c_patch_business_process_table_part_query(endpoint_url, main_processor_path, business_process_id, query_text, mobile_smarts_table_part="СтрокиПлан", ..., confirm=false)` | Обновляет `НастройкаВыгрузкиТЧ -> <ТабличнаяЧастьДокументаMS> -> ТекстЗапросаВыгрузкиНаТСД` без замены всего вложенного массива. |
 
-Write tools require `confirm=true`. Binary EPF and CFE files are edited by dumping them
-to XML and BSL sources first, editing those sources, and rebuilding the binary artifact.
-Business-process write tools create a `Cleverence_AI_Backup_НастройкиБП_*` snapshot in
-the 1C common settings storage before calling the main EPF save workflow.
+Инструменты записи требуют `confirm=true`. Бинарные EPF и CFE редактируются через предварительную выгрузку
+в XML/BSL-исходники, изменение этих исходников и повторную сборку бинарного артефакта.
+Инструменты записи бизнес-процессов создают снимок `Cleverence_AI_Backup_НастройкиБП_*` в
+общем хранилище настроек 1C перед вызовом основного процесса сохранения EPF.
 
 Для запуска MCP Inspector используйте режим HTTP или SSE и подключайтесь к локальному URL.

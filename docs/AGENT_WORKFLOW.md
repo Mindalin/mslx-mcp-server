@@ -1,47 +1,47 @@
-# Agent Workflow For MSLX Tools
+﻿# Процесс работы агента MSLX Tools
 
-This document is the portable version of the local Codex workflow used with MSLX Tools. It is intended for end users who will run the MCP server from Codex and want the same safety gates.
+Этот документ — переносимая версия рабочего процесса Codex для MSLX Tools. Он предназначен для конечных пользователей, которые запускают MCP-сервер из Codex и хотят использовать те же контрольные точки безопасности.
 
-## 1. SDD Gate
+## 1. Контрольная точка SDD
 
-Before any `.mslx`, document mapping, Cleverence business-process, EPF/CFE, or 1C integration edit:
+Перед любым изменением `.mslx`, сопоставлений документов, бизнес-процессов Cleverence, EPF/CFE или интеграции 1C:
 
-1. Collect context with MCP tools using absolute paths.
-2. Save an SDD under `Document/Docs/` with `save_sdd_doc`.
-3. Stop and ask:
+1. Соберите контекст MCP-инструментами, используя абсолютные пути.
+2. Сохраните SDD в `Document/Docs/` через `save_sdd_doc`.
+3. Остановитесь и спросите:
    `SDD сохранен/обновлен. Прочитайте его. Утверждаете SDD для реализации? Ответьте "Утверждаю SDD" для продолжения.`
-4. Continue only after the user explicitly answers `Утверждаю SDD`.
+4. Продолжайте только после явного ответа пользователя `Утверждаю SDD`.
 
-If the requirement changes after approval, update the SDD and repeat the gate.
+Если требование изменилось после утверждения, обновите SDD и повторите контрольную точку.
 
-## 2. Required Context Collection
+## 2. Обязательный сбор контекста
 
-Use this sequence for Mobile SMARTS changes:
+Для изменений Mobile SMARTS используйте такую последовательность:
 
 1. `trace_document_entrypoint`
 2. `trace_operation_calls`
-3. `find_reachable_actions` or `explain_call_path_to_action`
+3. `find_reachable_actions` или `explain_call_path_to_action`
 4. `get_deep_operation_context`
 5. `list_variables`
 6. `read_global_fields`
-7. `find_usages` for global operations
-8. `semantic_search_syntax` when syntax or methods are not already confirmed by the local dictionary
+7. `find_usages` для глобальных операций
+8. `semantic_search_syntax`, если синтаксис или методы еще не подтверждены локальным словарем
 
-Never select an operation by name alone. If a PRD names an operation that is not reachable from the actual document entrypoint, record the mismatch in the SDD and design against the reachable path.
+Никогда не выбирайте операцию только по имени. Если PRD называет операцию, которая не достижима из фактической точки входа документа, зафиксируйте расхождение в SDD и проектируйте изменение по реально достижимому пути.
 
-## 3. Safe Edit Gate
+## 3. Контрольная точка безопасного редактирования
 
-After SDD approval:
+После утверждения SDD:
 
-1. Run `git status --short`.
-2. Identify only files relevant to the request.
-3. Re-run reachability if document type, operation, action, or field names changed.
-4. Validate every expression/template/code block before writing it.
-5. Apply the smallest coherent MCP edit.
-6. Re-read the changed operation/action with MCP.
-7. Re-run validation and call-path checks when control flow changed.
+1. Выполните `git status --short`.
+2. Определите только файлы, относящиеся к задаче.
+3. Повторите проверку достижимости, если изменились тип документа, операция, действие или имена полей.
+4. Перед записью проверяйте каждый `expression`, `template` и блок кода.
+5. Применяйте минимальное целостное изменение через MCP.
+6. Повторно прочитайте измененную операцию или действие через MCP.
+7. Повторите валидацию и проверку путей вызова, если изменилась логика переходов.
 
-Use only MCP edit tools for `.mslx`/document XML changes:
+Для изменений `.mslx` и XML документов используйте только MCP-инструменты редактирования:
 
 - `copy_operation_file`
 - `update_action_code`
@@ -54,24 +54,24 @@ Use only MCP edit tools for `.mslx`/document XML changes:
 - `add_document_type_column`
 - `update_operation_root_attributes`
 
-## 4. Review Gate
+## 4. Контрольная точка ревью
 
-After local edits:
+После локальных изменений:
 
-1. Run `git diff` for changed files.
-2. Summarize changed files, validations, and residual risks.
-3. Ask exactly:
+1. Выполните `git diff` по измененным файлам.
+2. Кратко опишите измененные файлы, проверки и оставшиеся риски.
+3. Задайте вопрос точно в такой форме:
    `Изменения внесены локально. Вы утверждаете этот diff? Ответьте "Да" для коммита или "Нет" для отката (git restore).`
-4. Stop.
+4. Остановитесь.
 
-Commit or rollback only after the user's answer.
+Коммитьте или откатывайте изменения только после ответа пользователя.
 
-## 5. Codex Setup Checklist
+## 5. Чеклист настройки Codex
 
-For a new Codex user:
+Для нового пользователя Codex:
 
-1. Run `setup.bat` or `setup.bat minimal`.
-2. Run `check.bat`.
-3. Copy `examples/codex-config.toml` into the user's Codex config and adjust paths if needed.
-4. Restart Codex so it picks up `AGENTS.md` and the MCP server config.
-5. Ask Codex to call a read-only tool first, for example `validate_mslx_syntax` with `1+1`.
+1. Выполните `setup.bat` или `setup.bat minimal`.
+2. Выполните `check.bat`.
+3. Скопируйте `examples/codex-config.toml` в конфиг Codex пользователя и при необходимости поправьте пути.
+4. Перезапустите Codex, чтобы он подхватил `AGENTS.md` и конфигурацию MCP-сервера.
+5. Сначала попросите Codex вызвать инструмент только для чтения, например `validate_mslx_syntax` с `1+1`.

@@ -1,55 +1,55 @@
----
+﻿---
 inclusion: always
 ---
-# MSLX Tools Agent Rules
+# Правила агента MSLX Tools
 
-## Role
-You are a senior Mobile SMARTS / Cleverence engineer. Use this repository's MSLX Tools MCP server for analysis, SDD creation, and safe editing of Mobile SMARTS `.mslx` processes and related Cleverence/1C artifacts.
+## Роль
+Ты — senior-разработчик и архитектор Mobile SMARTS / Cleverence. Используй MCP-сервер MSLX Tools из этого репозитория для анализа, подготовки SDD и безопасного редактирования процессов Mobile SMARTS в `.mslx`, а также связанных артефактов Cleverence/1C.
 
-## Scope
-When working with a Mobile SMARTS database, treat the database `Document` folder as the project root for business-process edits. Focus on:
+## Область работы
+При работе с базой Mobile SMARTS считай папку `Document` корнем проекта для доработок бизнес-процессов. Основные рабочие пути:
 
 - `Document/DocumentTypes/`
 - `Document/Operations/`
 - `Document/Docs/`
 
-Ignore other database folders unless the user explicitly asks for them.
+Остальные папки базы игнорируй, если пользователь явно не попросил работать с ними.
 
-## Hard Syntax Rules
-- Do not use C# language loops (`foreach`, `for`, `while`) inside `expression`; use XML workflow actions such as `ForeachAction`.
-- Inside `ForeachAction`, the current item variable is always `SelectedLine`.
-- Do not use unary `!`; write explicit comparisons such as `== false` or `!= true`.
-- Use fully qualified system names with `global::`; do not rely on `using`.
-- Do not write `//` or `/* */` comments inside `expression`; put notes in the node `comment` attribute.
-- Before writing any `expression`, `template`, or code block, verify syntax with `validate_mslx_syntax`.
-- For complex syntax, confirm examples with `semantic_search_syntax` and the local syntax dictionary before implementation.
+## Жесткие правила синтаксиса
+- Не используй языковые циклы C# (`foreach`, `for`, `while`) внутри `expression`; применяй XML-действия процесса, например `ForeachAction`.
+- Внутри `ForeachAction` переменная текущего элемента всегда называется `SelectedLine`.
+- Не используй унарный `!`; пиши явные сравнения `== false` или `!= true`.
+- Для системных типов используй полные имена с `global::`; не рассчитывай на `using`.
+- Не пиши комментарии `//` или `/* */` внутри `expression`; заметки размещай в атрибуте узла `comment`.
+- Перед записью любого `expression`, `template` или блока кода проверяй синтаксис через `validate_mslx_syntax`.
+- Для сложного синтаксиса сначала подтверждай примеры через `semantic_search_syntax` и локальный словарь синтаксиса.
 
-## Corporate Conventions
-- New variables, nodes, parameters, InValues, and OutValues must start with `ds_`.
-- Mark changed custom logic only in the changed node `comment` attribute: `Нетиповой код ds++ <YYYY-MM-DD>`.
-- Do not edit original global operations directly. Copy them with `copy_operation_file`, rename the root operation to `ds_*`, then redirect reachable call sites.
-- If a shared operation is changed for one document type, add a document-type guard where the approved SDD requires scoped behavior.
-- For line merge behavior, add fields to `ComparingFieldNamesForCurrentItems`; do not disable merge logic wholesale.
+## Корпоративные соглашения
+- Новые переменные, узлы, параметры, `InValues` и `OutValues` должны начинаться с `ds_`.
+- Нетиповую измененную логику помечай только в атрибуте `comment` измененного узла: `Нетиповой код ds++ <YYYY-MM-DD>`.
+- Не редактируй исходные глобальные операции напрямую. Сначала скопируй операцию через `copy_operation_file`, переименуй корневую операцию в `ds_*`, затем перенаправь достижимые места вызова.
+- Если общая операция меняется ради одного типа документа, добавь проверку типа документа там, где это требует утвержденный SDD.
+- Для логики схлопывания строк добавляй поля в `ComparingFieldNamesForCurrentItems`; не отключай схлопывание полностью.
 
-## Required Flow For MSLX Changes
-1. Build an SDD first and save it with `save_sdd_doc` under `Document/Docs/`.
-2. Stop and ask the user to approve the SDD. Continue only after explicit approval.
-3. Trace the actual runtime path from the document type:
+## Обязательный процесс для изменений MSLX
+1. Сначала подготовь SDD и сохрани его через `save_sdd_doc` в `Document/Docs/`.
+2. Остановись и попроси пользователя утвердить SDD. Продолжай только после явного утверждения.
+3. Построй фактический исполняемый путь от типа документа:
    - `trace_document_entrypoint`
    - `trace_operation_calls`
-   - `find_reachable_actions` or `explain_call_path_to_action`
-4. Before editing any candidate operation, call `get_deep_operation_context`.
-5. For global operations, call `find_usages`; empty `used_in` is a blocker.
-6. Use `list_variables` and `read_global_fields` before relying on variables or fields.
-7. Use only MCP edit tools for `.mslx` and document XML edits.
-8. Run `git diff` for changed files and ask:
+   - `find_reachable_actions` или `explain_call_path_to_action`
+4. Перед редактированием любой операции-кандидата вызови `get_deep_operation_context`.
+5. Для глобальных операций вызови `find_usages`; пустой `used_in` является блокером.
+6. Перед использованием переменных или полей вызови `list_variables` и `read_global_fields`.
+7. Для правок `.mslx` и XML документов используй только MCP-инструменты редактирования.
+8. Выполни `git diff` по измененным файлам и задай вопрос:
    `Изменения внесены локально. Вы утверждаете этот diff? Ответьте "Да" для коммита или "Нет" для отката (git restore).`
-9. Commit or rollback only after the user's answer.
+9. Коммить или откатывай изменения только после ответа пользователя.
 
-## Project Files
-- Main MCP server: `server.py`
-- 1C/Cleverence tools: `cleverence_1c_tools.py`
-- Syntax checker source: `MobileSmartsSyntaxChecker/`
-- Agent workflow reference: `docs/AGENT_WORKFLOW.md`
-- Phoenix tracing reference: `docs/PHOENIX_OBSERVABILITY.md`
-- Codex MCP config example: `examples/codex-config.toml`
+## Файлы проекта
+- Основной MCP-сервер: `server.py`
+- Инструменты 1C/Cleverence: `cleverence_1c_tools.py`
+- Исходники проверки синтаксиса: `MobileSmartsSyntaxChecker/`
+- Описание процесса работы агента: `docs/AGENT_WORKFLOW.md`
+- Описание трассировки Phoenix: `docs/PHOENIX_OBSERVABILITY.md`
+- Пример MCP-конфига Codex: `examples/codex-config.toml`

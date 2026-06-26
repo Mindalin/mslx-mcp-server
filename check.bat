@@ -5,78 +5,78 @@ setlocal
 set ERRORS=0
 
 echo ========================================================
-echo MSLX Tools: environment check
+echo MSLX Tools: проверка окружения
 echo ========================================================
 
 if not exist ".venv\Scripts\python.exe" (
-    echo ERROR: .venv is missing. Run setup.bat first.
+    echo ОШИБКА: виртуальное окружение .venv не найдено. Сначала выполните setup.bat.
     set ERRORS=1
 ) else (
-    echo OK: Python venv found.
+    echo OK: виртуальное окружение Python найдено.
 )
 
 if not exist ".env" (
-    echo WARNING: .env is missing. Copy .env.example to .env and fill local paths.
+    echo ПРЕДУПРЕЖДЕНИЕ: файл .env не найден. Скопируйте .env.example в .env и заполните локальные пути.
 ) else (
-    echo OK: .env found.
+    echo OK: файл .env найден.
 )
 if exist ".env" for /f "usebackq tokens=1,* delims==" %%A in (".env") do if "%%A"=="MSLX_DOCUMENT_ROOT" set MSLX_DOCUMENT_ROOT=%%B
 
 if exist ".venv\Scripts\python.exe" (
     echo.
-    echo [1/5] Python syntax check...
+    echo [1/5] Проверка синтаксиса Python...
     .venv\Scripts\python.exe -m py_compile server.py cleverence_1c_tools.py tests\test_search.py tests\test_hybrid.py Vector_dev\web_rag.py Vector_dev\Qdrant_vector_ms_build.py Vector_dev\mslx_cleaning_for_RAG.py tools\generate_ms_dictionary.py
     if errorlevel 1 (
-        echo ERROR: Python syntax check failed.
+        echo ОШИБКА: проверка синтаксиса Python не пройдена.
         set ERRORS=1
     ) else (
-        echo OK: Python syntax check passed.
+        echo OK: проверка синтаксиса Python пройдена.
     )
 
     echo.
-    echo [2/5] Import check...
-    .venv\Scripts\python.exe -c "import server; print('OK: server import passed')"
+    echo [2/5] Проверка импорта сервера...
+    .venv\Scripts\python.exe -c "import server; print('OK: импорт server выполнен')"
     if errorlevel 1 (
-        echo ERROR: server import failed.
+        echo ОШИБКА: импорт server завершился ошибкой.
         set ERRORS=1
     )
 )
 
 echo.
-echo [3/5] Syntax checker binary...
+echo [3/5] Бинарный файл проверки синтаксиса...
 if exist "MobileSmartsSyntaxChecker\bin\MobileSmartsSyntaxChecker.exe" (
-    echo OK: MobileSmartsSyntaxChecker.exe found.
+    echo OK: MobileSmartsSyntaxChecker.exe найден.
 ) else (
-    echo WARNING: MobileSmartsSyntaxChecker.exe not found. Run MobileSmartsSyntaxChecker\build.ps1 or setup.bat.
+    echo ПРЕДУПРЕЖДЕНИЕ: MobileSmartsSyntaxChecker.exe не найден. Выполните MobileSmartsSyntaxChecker\build.ps1 или setup.bat.
 )
 
 echo.
-echo [4/5] Qdrant endpoint...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri 'http://localhost:6333/collections'; if ($r.StatusCode -eq 200) { Write-Host 'OK: Qdrant is responding.' } else { Write-Host ('WARNING: Qdrant returned HTTP ' + $r.StatusCode) } } catch { Write-Host 'WARNING: Qdrant is not responding. This is OK for minimal MCP usage without RAG.' }"
+echo [4/5] Endpoint Qdrant...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri 'http://localhost:6333/collections'; if ($r.StatusCode -eq 200) { Write-Host 'OK: Qdrant отвечает.' } else { Write-Host ('ПРЕДУПРЕЖДЕНИЕ: Qdrant вернул HTTP ' + $r.StatusCode) } } catch { Write-Host 'ПРЕДУПРЕЖДЕНИЕ: Qdrant не отвечает. Это нормально для minimal-установки без RAG.' }"
 
 echo.
-echo [5/5] Generated customer artifacts...
+echo [5/5] Артефакты клиентской базы...
 if "%MSLX_DOCUMENT_ROOT%"=="" (
-    echo INFO: MSLX_DOCUMENT_ROOT is not set. To prepare a database, run prepare_rag.bat "C:\Path\To\Document".
+    echo ИНФО: MSLX_DOCUMENT_ROOT не задан. Для подготовки базы выполните prepare_rag.bat "C:\Path\To\Document".
 ) else (
     if exist "%MSLX_DOCUMENT_ROOT%\Cleaned_Markdown" (
-        echo OK: Cleaned_Markdown found: %MSLX_DOCUMENT_ROOT%\Cleaned_Markdown
+        echo OK: Cleaned_Markdown найден: %MSLX_DOCUMENT_ROOT%\Cleaned_Markdown
     ) else (
-        echo INFO: Cleaned_Markdown not found for %MSLX_DOCUMENT_ROOT%. Run prepare_rag.bat "%MSLX_DOCUMENT_ROOT%".
+        echo ИНФО: Cleaned_Markdown не найден для %MSLX_DOCUMENT_ROOT%. Выполните prepare_rag.bat "%MSLX_DOCUMENT_ROOT%".
     )
     if exist "%MSLX_DOCUMENT_ROOT%\Docs\_Syntax_Dictionary.md" (
-        echo OK: Syntax dictionary found: %MSLX_DOCUMENT_ROOT%\Docs\_Syntax_Dictionary.md
+        echo OK: словарь синтаксиса найден: %MSLX_DOCUMENT_ROOT%\Docs\_Syntax_Dictionary.md
     ) else (
-        echo INFO: Syntax dictionary not found for %MSLX_DOCUMENT_ROOT%. Run prepare_rag.bat "%MSLX_DOCUMENT_ROOT%".
+        echo ИНФО: словарь синтаксиса не найден для %MSLX_DOCUMENT_ROOT%. Выполните prepare_rag.bat "%MSLX_DOCUMENT_ROOT%".
     )
 )
 
 echo.
 if "%ERRORS%"=="0" (
-    echo Check completed. No blocking errors found.
+    echo Проверка завершена. Блокирующих ошибок нет.
     exit /b 0
 ) else (
-    echo Check completed with errors.
+    echo Проверка завершена с ошибками.
     exit /b 1
 )
 
