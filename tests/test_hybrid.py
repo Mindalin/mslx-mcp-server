@@ -10,15 +10,21 @@ from langchain_community.retrievers import BM25Retriever
 from langchain_classic.retrievers import EnsembleRetriever
 
 # === НАСТРОЙКИ ===
-TARGET_DIR = r"E:\mcp-ms\Склад 15, Расширенный 19\Documents\Cleaned_Markdown"
-QUERY = "ОснПроцесс"
+TARGET_DIR = os.getenv("MSLX_RAG_TEST_DIR", "Cleaned_Markdown")
+QUERY = os.getenv("MSLX_RAG_TEST_QUERY", "ОснПроцесс")
 # =================
 
 load_dotenv()
 api_key = os.getenv("OPENROUTER_API_KEY", "")
+target_path = Path(TARGET_DIR)
+if not target_path.exists():
+    raise SystemExit(
+        f"Папка для smoke-теста не найдена: {target_path.resolve()}\n"
+        "Задайте MSLX_RAG_TEST_DIR или сначала подготовьте Cleaned_Markdown."
+    )
 
-print(f"📂 Загружаем файлы из: {TARGET_DIR}...")
-loader = DirectoryLoader(TARGET_DIR, glob="**/*.md", loader_cls=TextLoader, loader_kwargs={'encoding': 'utf-8'})
+print(f"📂 Загружаем файлы из: {target_path}...")
+loader = DirectoryLoader(str(target_path), glob="**/*.md", loader_cls=TextLoader, loader_kwargs={'encoding': 'utf-8'})
 docs = loader.load()
 
 print("✂️ Нарезаем текст и вшиваем имена файлов...")
@@ -50,7 +56,7 @@ qdrant_retriever = qdrant.as_retriever(search_kwargs={"k": 5})
 
 print("🤝 Объединяем в ГИБРИДНЫЙ ПОИСК (70% точность, 30% смысл)...")
 hybrid_retriever = EnsembleRetriever(
-    retrievers=[bm25_retriever, qdrant_retriever], 
+    retrievers=[bm25_retriever, qdrant_retriever],
     weights=[0.7, 0.3]
 )
 

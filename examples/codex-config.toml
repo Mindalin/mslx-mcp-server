@@ -1,0 +1,60 @@
+# Copy this block into C:\Users\<user>\.codex\config.toml and adjust paths.
+# Restart Codex after editing config.toml.
+
+[mcp_servers."MSLX-Tools"]
+command = "E:\\mcp-ms\\mslx-mcp-server\\.venv\\Scripts\\python.exe"
+args = ["E:\\mcp-ms\\mslx-mcp-server\\server.py", "--transport", "stdio"]
+env = { PYTHONIOENCODING = "utf-8" }
+enabled = true
+
+# Optional: keep write tools approval-gated in Codex.
+[mcp_servers."MSLX-Tools".tools.copy_operation_file]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.update_action_code]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.update_in_values]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.update_node_attributes]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.add_action_node]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.delete_action_node]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.update_operation_action_io]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.update_comparing_field_names_for_current_items]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.add_document_type_column]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.update_operation_root_attributes]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.cleverence_replace_text]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.one_c_build_external_processor]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.one_c_load_extension_file]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.one_c_build_extension_file]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.cleverence_1c_upsert_custom_business_process]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.cleverence_1c_patch_business_process]
+approval_mode = "approve"
+
+[mcp_servers."MSLX-Tools".tools.cleverence_1c_patch_business_process_table_part_query]
+approval_mode = "approve"

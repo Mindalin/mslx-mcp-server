@@ -3,3 +3,8 @@
 /__pycache__
 .env
 /MobileSmartsSyntaxChecker/bin
+/.venv
+**/__pycache__/
+*.py[cod]
+*.bak*
+*.ds-backup-*

@@ -1,5 +1,7 @@
 from mcp.server.fastmcp import FastMCP
 import lxml.etree as ET
+import functools
+import inspect
 import os
 import json
 import subprocess
@@ -7,12 +9,153 @@ import shutil
 import requests
 from qdrant_client import QdrantClient
 from dotenv import load_dotenv
+from cleverence_1c_tools import register_cleverence_1c_tools
 
 load_dotenv()
 
 
+def _env_flag(name: str, default: bool = True) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() not in {"0", "false", "no", "off", ""}
+
+
+def _safe_trace_payload(value, max_chars: int = 500):
+    secret_markers = ("password", "passwd", "secret", "token", "api_key", "apikey", "authorization")
+
+    def scrub(item):
+        if isinstance(item, dict):
+            result = {}
+            for key, nested in item.items():
+                key_text = str(key)
+                if any(marker in key_text.lower() for marker in secret_markers):
+                    result[key_text] = "<redacted>"
+                else:
+                    result[key_text] = scrub(nested)
+            return result
+        if isinstance(item, (list, tuple)):
+            return [scrub(nested) for nested in item]
+        return item
+
+    try:
+        text = json.dumps(scrub(value), ensure_ascii=False, default=str)
+    except Exception:
+        text = repr(value)
+    return text[:max_chars] + ("..." if len(text) > max_chars else "")
+
+
+def _configure_phoenix_tracing():
+    if not _env_flag("MSLX_PHOENIX_TRACING_ENABLED", default=False):
+        return None
+    try:
+        from opentelemetry import trace
+        from opentelemetry.sdk.resources import Resource
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+        from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+    except Exception as exc:
+        print(f"Phoenix tracing disabled: OpenTelemetry import failed: {exc}")
+        return None
+
+    endpoint = os.getenv("MSLX_PHOENIX_GRPC_ENDPOINT") or os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT") or "http://127.0.0.1:4317"
+    project_name = os.getenv("PHOENIX_PROJECT_NAME", "mslx-mcp-server")
+    service_name = os.getenv("OTEL_SERVICE_NAME", "mslx-mcp-server")
+    resource = Resource.create(
+        {
+            "service.name": service_name,
+            "openinference.project.name": project_name,
+        }
+    )
+    provider = TracerProvider(resource=resource)
+    provider.add_span_processor(
+        BatchSpanProcessor(
+            OTLPSpanExporter(
+                endpoint=endpoint,
+                insecure=_env_flag("MSLX_PHOENIX_GRPC_INSECURE", default=True),
+            )
+        )
+    )
+    trace.set_tracer_provider(provider)
+    return trace.get_tracer("mslx-mcp-server")
+
+
+_TRACER = _configure_phoenix_tracing()
+
+
+def _wrap_mcp_tool_for_tracing(func):
+    if _TRACER is None:
+        return func
+
+    capture_payloads = _env_flag("MSLX_PHOENIX_CAPTURE_TOOL_PAYLOADS", default=False)
+
+    def set_common_attributes(span, args, kwargs):
+        span.set_attribute("mcp.server.name", "MSLX Tools")
+        span.set_attribute("mcp.tool.name", func.__name__)
+        span.set_attribute("code.function", func.__name__)
+        if capture_payloads:
+            try:
+                bound = inspect.signature(func).bind_partial(*args, **kwargs)
+                payload = dict(bound.arguments)
+            except Exception:
+                payload = {"args": args, "kwargs": kwargs}
+            span.set_attribute("mcp.tool.args", _safe_trace_payload(payload))
+
+    if inspect.iscoroutinefunction(func):
+        @functools.wraps(func)
+        async def async_wrapper(*args, **kwargs):
+            with _TRACER.start_as_current_span(f"mcp.tool.{func.__name__}") as span:
+                set_common_attributes(span, args, kwargs)
+                try:
+                    result = await func(*args, **kwargs)
+                    if capture_payloads:
+                        span.set_attribute("mcp.tool.result", _safe_trace_payload(result))
+                    return result
+                except Exception as exc:
+                    span.record_exception(exc)
+                    span.set_attribute("mcp.tool.error", str(exc))
+                    raise
+
+        return async_wrapper
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        with _TRACER.start_as_current_span(f"mcp.tool.{func.__name__}") as span:
+            set_common_attributes(span, args, kwargs)
+            try:
+                result = func(*args, **kwargs)
+                if capture_payloads:
+                    span.set_attribute("mcp.tool.result", _safe_trace_payload(result))
+                return result
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_attribute("mcp.tool.error", str(exc))
+                raise
+
+    return wrapper
+
+
+def _instrument_mcp_tool_registration(server: FastMCP) -> None:
+    original_tool = server.tool
+
+    def traced_tool(*decorator_args, **decorator_kwargs):
+        if len(decorator_args) == 1 and callable(decorator_args[0]) and not decorator_kwargs:
+            return original_tool(_wrap_mcp_tool_for_tracing(decorator_args[0]))
+
+        decorator = original_tool(*decorator_args, **decorator_kwargs)
+
+        def register(func):
+            return decorator(_wrap_mcp_tool_for_tracing(func))
+
+        return register
+
+    server.tool = traced_tool
+
+
 # Инициализируем сервер
 mcp = FastMCP("MSLX Tools")
+_instrument_mcp_tool_registration(mcp)
+register_cleverence_1c_tools(mcp)
 
 MOBILESMARTS_SYNTAX_CHECKER = os.getenv(
     "MOBILESMARTS_SYNTAX_CHECKER",
@@ -27,7 +170,6 @@ EXPRESSION_ATTRIBUTE_NAMES = {
     "targetvalue",
     "items",
 }
-
 
 def _json_response(payload: dict) -> str:
     return json.dumps(payload, indent=2, ensure_ascii=False)
@@ -549,32 +691,32 @@ def extract_mslx_flow(file_path: str) -> str:
         tree = ET.parse(file_path)
         root = tree.getroot()
         nsmap = root.nsmap
-        
+
         actions = root.find("Actions", namespaces=nsmap) or root.find("Actions")
         if actions is None: return "Узел <Actions> не найден."
-            
+
         flow = []
         for action in actions:
             tag = action.tag.split('}', 1)[1] if '}' in action.tag else action.tag
             name = action.attrib.get("name", "UNNAMED_NODE")
             if name == "UNNAMED_NODE" and "operationName" in action.attrib:
                 name = f"Call: {action.attrib['operationName']}"
-            
+
             node_info = {"type": tag, "name": name}
-            
+
             for direction in ["nextDirection", "yesDirection", "noDirection", "abortDirection"]:
                 if direction in action.attrib: node_info[direction] = action.attrib[direction]
-                
+
             if "expression" in action.attrib: node_info["expression"] = action.attrib["expression"]
             if "sessionVariable" in action.attrib: node_info["sessionVariable"] = action.attrib["sessionVariable"]
-                
+
             in_values = action.find("InValues", namespaces=nsmap) or action.find("InValues")
             if in_values is not None:
                 params = [f"{v.attrib.get('name')}={v.text or ''}" for v in in_values if v.attrib.get("name")]
                 if params: node_info["in_values"] = params
-                
+
             flow.append(node_info)
-            
+
         return json.dumps(flow, indent=2, ensure_ascii=False)
     except Exception as e:
         return f"Ошибка при парсинге: {str(e)}"
@@ -587,7 +729,7 @@ def get_operation_summary(file_path: str) -> str:
         root = tree.getroot()
         nsmap = root.nsmap
         summary = {"name": root.attrib.get("name", "Unknown"), "parameters": [], "returns": []}
-        
+
         for p_type in [("Parameters", "parameters"), ("Returns", "returns")]:
             node = root.find(p_type[0], namespaces=nsmap) or root.find(p_type[0])
             if node is not None:
@@ -602,32 +744,32 @@ def get_operation_summary(file_path: str) -> str:
 @mcp.tool()
 def get_deep_operation_context(folder_path: str, main_file_name: str) -> str:
     """
-    Глубокий анализ: Возвращает граф основной операции И сводки (Parameters/Returns) 
+    Глубокий анализ: Возвращает граф основной операции И сводки (Parameters/Returns)
     по всем вложенным операциям, которые она вызывает. Вызывать ПЕРЕД редактированием.
     """
     try:
         main_file_path = os.path.join(folder_path, main_file_name)
         flow_json = extract_mslx_flow(main_file_path)
-        
+
         if "Ошибка" in flow_json:
             return flow_json
-            
+
         flow = json.loads(flow_json)
         context = {
             "MainOperationFlow": flow,
             "CalledOperationsSummary": {}
         }
-        
+
         for node in flow:
             if node.get("name", "").startswith("Call:"):
                 op_name = node["name"].replace("Call: ", "").strip()
                 target_file = os.path.join(folder_path, f"{op_name}.mslx")
-                
+
                 if os.path.exists(target_file):
                     summary_json = get_operation_summary(target_file)
                     if "Ошибка" not in summary_json:
                         context["CalledOperationsSummary"][op_name] = json.loads(summary_json)
-        
+
         return json.dumps(context, indent=2, ensure_ascii=False)
     except Exception as e:
         return f"Ошибка при глубоком анализе: {str(e)}"
@@ -635,7 +777,7 @@ def get_deep_operation_context(folder_path: str, main_file_name: str) -> str:
 @mcp.tool()
 def find_usages(folder_path: str, operation_name: str, include_document_types: bool = True) -> str:
     """
-    Глобальный поиск зависимостей. Ищет все .mslx файлы в папке, 
+    Глобальный поиск зависимостей. Ищет все .mslx файлы в папке,
     в которых вызывается указанная операция (operation_name).
     """
     try:
@@ -680,7 +822,7 @@ def find_usages(folder_path: str, operation_name: str, include_document_types: b
                     }
                 )
                 continue
-                
+
         return json.dumps(
             {
                 "operation": operation_name,
@@ -802,10 +944,10 @@ def get_action_code(file_path: str, action_name: str) -> str:
         tree = ET.parse(file_path)
         root = tree.getroot()
         nsmap = root.nsmap
-        
+
         actions = root.find("Actions", namespaces=nsmap) or root.find("Actions")
         if actions is None: return "Узел <Actions> не найден."
-            
+
         for action in actions:
             if action.attrib.get("name") == action_name:
                 if "expression" in action.attrib: return action.attrib["expression"]
@@ -825,13 +967,13 @@ def list_variables(file_path: str) -> str:
         root = tree.getroot()
         nsmap = root.nsmap
         variables = []
-        
+
         params = root.find("Parameters", namespaces=nsmap)
         if params is None: params = root.find("Parameters")
         if params is not None:
             for p in params:
                 variables.append({"source": "Parameter", "name": p.attrib.get("fieldName"), "type": p.attrib.get("fieldType")})
-                
+
         actions = root.find("Actions", namespaces=nsmap)
         if actions is None: actions = root.find("Actions")
         if actions is not None:
@@ -843,7 +985,7 @@ def list_variables(file_path: str) -> str:
                      var_name = action.attrib.get("sessionVariable")
                      if var_name:
                          variables.append({"source": "DB Select (Session)", "name": var_name, "type": "Object/List"})
-                         
+
         return json.dumps(variables, indent=2, ensure_ascii=False)
     except Exception as e:
         return f"Ошибка при поиске переменных: {str(e)}"
@@ -860,14 +1002,14 @@ def index_configuration(folder_path: str) -> str:
                 tree = ET.parse(file_path)
                 root = tree.getroot()
                 nsmap = root.nsmap
-                
+
                 op_name = root.attrib.get("name", filename)
                 params = []
                 p_node = root.find("Parameters", namespaces=nsmap)
                 if p_node is None: p_node = root.find("Parameters")
                 if p_node is not None:
                     params = [p.attrib.get("fieldName") for p in p_node if p.attrib.get("fieldName")]
-                    
+
                 index.append({"file": filename, "operation_name": op_name, "parameters": params})
             except Exception:
                 continue
@@ -887,7 +1029,7 @@ def read_global_fields(folder_path: str) -> str:
                     tree = ET.parse(file_path)
                     root = tree.getroot()
                     nsmap = root.nsmap
-                    
+
                     for field in root.xpath('//Field | //FieldInfo', namespaces=nsmap):
                         name = field.attrib.get("name") or field.attrib.get("fieldName")
                         ftype = field.attrib.get("type") or field.attrib.get("fieldType")
@@ -1140,11 +1282,11 @@ def update_action_code(file_path: str, action_name: str, new_code: str) -> str:
         tree = ET.parse(file_path)
         root = tree.getroot()
         nsmap = root.nsmap
-        
+
         actions = root.find("Actions", namespaces=nsmap)
         if actions is None: actions = root.find("Actions")
         if actions is None: return "Узел <Actions> не найден."
-            
+
         for action in actions:
             if action.attrib.get("name") == action_name:
                 if "expression" in action.attrib:
@@ -1156,7 +1298,7 @@ def update_action_code(file_path: str, action_name: str, new_code: str) -> str:
                     return f"Успешно обновлен код в узле '{action_name}' файла {os.path.basename(file_path)}."
                 else:
                     return f"У узла '{action_name}' нет атрибута 'expression'."
-                    
+
         return f"Узел '{action_name}' не найден."
     except Exception as e:
         return f"Ошибка при обновлении: {str(e)}"
@@ -1176,16 +1318,16 @@ def update_in_values(file_path: str, action_name: str, updates_json: str) -> str
         tree = ET.parse(file_path)
         root = tree.getroot()
         nsmap = root.nsmap
-        
+
         actions = root.find("Actions", namespaces=nsmap)
         if actions is None: actions = root.find("Actions")
         if actions is None: return "Узел <Actions> не найден."
-            
+
         for action in actions:
             if action.attrib.get("name") == action_name:
                 in_values = action.find("InValues", namespaces=nsmap)
                 if in_values is None: in_values = action.find("InValues")
-                
+
                 # Если InValues вообще нет, создаем его
                 if in_values is None:
                     namespace = nsmap.get(None, "")
@@ -1205,10 +1347,10 @@ def update_in_values(file_path: str, action_name: str, updates_json: str) -> str
                         tag = f"{{{namespace}}}Value" if namespace else "Value"
                         new_val = ET.SubElement(in_values, tag, name=key)
                         new_val.text = str(val_str)
-                
+
                 tree.write(file_path, encoding="utf-8", xml_declaration=True)
                 return f"Успешно обновлены InValues в узле '{action_name}'."
-                
+
         return f"Узел '{action_name}' не найден."
     except Exception as e:
         return f"Ошибка при обновлении InValues: {str(e)}"
@@ -1231,21 +1373,21 @@ def add_action_node(file_path: str, action_type: str, action_name: str, next_dir
         tree = ET.parse(file_path)
         root = tree.getroot()
         nsmap = root.nsmap
-        
+
         actions = root.find("Actions", namespaces=nsmap)
         if actions is None: actions = root.find("Actions")
         if actions is None: return "Узел <Actions> не найден."
-        
+
         namespace = nsmap.get(None, "")
         tag = f"{{{namespace}}}{action_type}" if namespace else action_type
-        
+
         new_action = ET.SubElement(actions, tag)
         new_action.set("name", action_name)
         new_action.set("nextDirection", next_direction)
-        
+
         for k, v in attrs.items():
             new_action.set(k, str(v))
-            
+
         tree.write(file_path, encoding="utf-8", xml_declaration=True)
         return f"Узел '{action_name}' типа {action_type} успешно добавлен."
     except Exception as e:
@@ -1258,17 +1400,17 @@ def delete_action_node(file_path: str, action_name: str) -> str:
         tree = ET.parse(file_path)
         root = tree.getroot()
         nsmap = root.nsmap
-        
+
         actions = root.find("Actions", namespaces=nsmap)
         if actions is None: actions = root.find("Actions")
         if actions is None: return "Узел <Actions> не найден."
-        
+
         for action in actions:
             if action.attrib.get("name") == action_name:
                 actions.remove(action)
                 tree.write(file_path, encoding="utf-8", xml_declaration=True)
                 return f"Узел '{action_name}' успешно удален."
-                
+
         return f"Узел '{action_name}' не найден."
     except Exception as e:
         return f"Ошибка при удалении узла: {str(e)}"
@@ -1288,17 +1430,17 @@ def save_sdd_doc(folder_path: str, document_name: str, content: str) -> str:
         docs_dir = os.path.join(folder_path, "Docs")
         if not os.path.exists(docs_dir):
             os.makedirs(docs_dir)
-        
+
         # Обеспечиваем правильное расширение
         if not document_name.endswith(".md"):
             document_name += ".md"
-            
+
         file_path = os.path.join(docs_dir, document_name)
-        
+
         # Записываем контент
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(content)
-            
+
         return f"Спецификация (SDD) успешно сохранена в: {os.path.abspath(file_path)}"
     except Exception as e:
         return f"Ошибка при сохранении SDD: {str(e)}"
@@ -1318,10 +1460,10 @@ def update_node_attributes(file_path: str, action_name: str, attributes_json: st
         tree = ET.parse(file_path)
         root = tree.getroot()
         nsmap = root.nsmap
-        
+
         actions = root.find("Actions", namespaces=nsmap) or root.find("Actions")
         if actions is None: return "Узел <Actions> не найден."
-            
+
         for action in actions:
             if action.attrib.get("name") == action_name:
                 for key, value in updates.items():
@@ -1331,7 +1473,7 @@ def update_node_attributes(file_path: str, action_name: str, attributes_json: st
         return f"Узел '{action_name}' не найден."
     except Exception as e:
         return f"Ошибка: {str(e)}"
-    
+
 @mcp.tool()
 def semantic_search_syntax(query: str, n_results: int, source_type: str = "all") -> str:
     """
@@ -1490,17 +1632,17 @@ if __name__ == "__main__":
     parser.add_argument("--transport", type=str, default="stdio", choices=["stdio", "sse", "streamable-http"], help="Транспортный протокол")
     parser.add_argument("--host", type=str, default="127.0.0.1", help="Хост для HTTP сервера")
     parser.add_argument("--port", type=int, default=8000, help="Порт для HTTP сервера")
-    
+
     args = parser.parse_args()
-    
+
     mcp.settings.host = args.host
     mcp.settings.port = args.port
-    
+
     if args.transport != "stdio":
         print(f"Запуск MCP сервера на http://{args.host}:{args.port}")
         if args.transport == "streamable-http":
             print(f"URL: http://{args.host}:{args.port}/mcp")
         elif args.transport == "sse":
              print(f"URL: http://{args.host}:{args.port}/sse")
-    print("⏳ Инициализация инструментов MSLX Tools...")         
+    print("Инициализация инструментов MSLX Tools...")
     mcp.run(transport=args.transport)

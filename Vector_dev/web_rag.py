@@ -42,14 +42,19 @@ def get_active_models(base_url: str):
     return []
 
 def load_system_prompt():
-    prompt_path = Path("RAG_System_prompt.md")
-    if not prompt_path.exists():
-        default_prompt = "Ты — технический эксперт по MobileSmarts.\nИспользуй только контекст.\n\n[Контекст]:\n{context}"
-        with open(prompt_path, "w", encoding="utf-8") as f:
-            f.write(default_prompt)
-        return default_prompt
-    with open(prompt_path, "r", encoding="utf-8") as f:
-        return f.read()
+    prompt_candidates = [
+        Path(__file__).resolve().with_name("RAG_System_prompt.md"),
+        Path("RAG_System_prompt.md"),
+    ]
+    for prompt_path in prompt_candidates:
+        if prompt_path.exists():
+            with open(prompt_path, "r", encoding="utf-8") as f:
+                return f.read()
+    default_prompt = "Ты — технический эксперт по MobileSmarts.\nИспользуй только контекст.\n\n[Контекст]:\n{context}"
+    prompt_path = prompt_candidates[0]
+    with open(prompt_path, "w", encoding="utf-8") as f:
+        f.write(default_prompt)
+    return default_prompt
 
 # --- Интерфейс ---
 st.set_page_config(page_title="MobileSmarts RAG", page_icon="🧠", layout="wide")
